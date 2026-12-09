@@ -1,20 +1,28 @@
 import { readFileSync, writeFileSync } from "fs";
-import { dirname, join, relative, resolve } from "path";
+import { dirname, join, relative } from "path";
 
 const file = join(process.cwd(), "node_modules/bun-plugin-svelte/src/index.ts");
-const mergeModule = join(import.meta.dirname, "merge.ts");
+const transformModule = join(import.meta.dirname, "src", "transformSvelte.ts");
 
 const TARGET = "const sourceText = await Bun.file(path).text();";
-const PATCHED = "const sourceText = await merge(await Bun.file(path).text(), path);";
+const PATCHED = "const sourceText = await transformSvelte(await Bun.file(path).text(), path);";
 
 const code = readFileSync(file, "utf-8");
 
-if (!code.includes(PATCHED)) {
-  if (!code.includes(TARGET)) throw new Error("patch bun-plugin-svelte: baris target tidak ditemukan");
+const specifier = relative(dirname(file), transformModule).replace(/\\/g, "/");
+const importLine = `import transformSvelte from "${specifier}";\n`;
+const hasCorrectImport = code.includes(importLine);
 
-  const specifier = relative(dirname(file), mergeModule).replace(/\\/g, "/");
-  const importLine = `import merge from "${specifier}";\n`;
+if (hasCorrectImport && code.includes(PATCHED)) {
+  console.log("✓ bun-plugin-svelte sudah ter-patch");
+} else {
+  let next = code.replace(/^import transformSvelte from "[^"]+";\n/m, "");
 
-  writeFileSync(file, importLine + code.replace(TARGET, PATCHED));
+  if (!next.includes(PATCHED)) {
+    if (!next.includes(TARGET)) throw new Error("patch bun-plugin-svelte: baris target tidak ditemukan");
+    next = next.replace(TARGET, PATCHED);
+  }
+
+  writeFileSync(file, importLine + next);
   console.log("✓ bun-plugin-svelte patched");
 }
